@@ -1033,4 +1033,4 @@ body.rest-open { overflow: hidden; }
 .plan-preview { margin: 0 0 10px; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 .plan-preview li { display: flex; justify-content: space-between; gap: 10px; }
 .plan-preview li b { color: var(--accent-ink); font-weight: 650; font-variant-numeric: tabular-nums; }
-.plan-preview .ad-up { color: var(--lime); }
+.adapt-note p { margin: 0 0 8px; }

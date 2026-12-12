@@ -10,7 +10,7 @@ App per iPhone (PWA) per alimentazione e palestra: calorie e macro del giorno, p
 - **Calendario** in Palestra: mese con il gruppo allenato ogni giorno.
 - **Timer di recupero a schermo intero**: numeri grandi, anello che si svuota, ±15 s, vibrazione e suono a fine tempo, Riduci per tornare alla pillola.
 - **Peso per esercizio**: totale, manubri (peso di uno, ×2) o bilanciere (per lato ×2 + barra, 20 kg di base). Record, massimale e volume usano il totale; le serie vecchie restano totali.
-- **Pasti adattivi**: se salti un pasto o ne mangi meno, calorie e proteine mancanti vanno sui pasti rimasti, con le quantità già scalate.
+- **Pasti adattivi**: calorie e proteine che mancano (o in più) si dividono in parti uguali sui pasti inseriti nel diario, con un tocco su Dividi (annullabile). I pasti vuoti restano vuoti.
 - **Animazioni** (`anim.js`): figura a linee per ogni esercizio, offline.
 - **Profilo**: dati, obiettivo del periodo (dimagrire, mantenere, massa), calorie e macro calcolate (Mifflin-St Jeor) e personalizzabili, tema, backup JSON.
 

@@ -7,6 +7,10 @@ App per iPhone (PWA) per alimentazione e palestra: calorie e macro del giorno, p
 - **Peso**: pesate, media a 7 giorni, ritmo settimanale, peso obiettivo con stima dei tempi.
 - **Palestra** (`gym.js`): split con un gruppo muscolare per sessione (petto, schiena, gambe, spalle, braccia), prossimo gruppo e giorni di recupero; schede modificabili con superserie; sessione a tempo con orario di fine (05:45), stima di quando chiudi e avviso se sfori; recupero per blocco (1:30-2:30); carichi dell'ultima volta e suggerimento di quando salire di peso; scheda di ogni esercizio con muscoli ed esecuzione.
 - **Metodo** (`coach.js`): ciclo di 4-6 settimane (base, carico, intenso, picco, scarico) con RIR e tempo di esecuzione, scarico allineato alla ricarica alimentare, varianti alternate sui principali, riscaldamento a rampa, record (massimale stimato) con grafici, serie settimanali per gruppo, avvisi su stalli e recupero.
+- **Calendario** in Palestra: mese con il gruppo allenato ogni giorno.
+- **Timer di recupero a schermo intero**: numeri grandi, anello che si svuota, ±15 s, vibrazione e suono a fine tempo, Riduci per tornare alla pillola.
+- **Peso per esercizio**: totale, manubri (peso di uno, ×2) o bilanciere (per lato ×2 + barra, 20 kg di base). Record, massimale e volume usano il totale; le serie vecchie restano totali.
+- **Pasti adattivi**: se salti un pasto o ne mangi meno, calorie e proteine mancanti vanno sui pasti rimasti, con le quantità già scalate.
 - **Animazioni** (`anim.js`): figura a linee per ogni esercizio, offline.
 - **Profilo**: dati, obiettivo del periodo (dimagrire, mantenere, massa), calorie e macro calcolate (Mifflin-St Jeor) e personalizzabili, tema, backup JSON.
 

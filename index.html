@@ -36,6 +36,22 @@
     <button type="button" class="timer-btn x" data-timer="stop" aria-label="Ferma il timer">✕</button>
   </div>
 
+  <!-- rest timer, full screen: giant numbers and a ring that empties -->
+  <div class="rest-full" id="rest-full" hidden role="dialog" aria-label="Recupero">
+    <button type="button" class="rf-close" data-rf="min" aria-label="Riduci il timer">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6z"/></svg><span>Riduci</span></button>
+    <p class="rf-label" id="rf-label">Recupero</p>
+    <div class="rf-ring">
+      <svg viewBox="0 0 320 320" aria-hidden="true"><circle cx="160" cy="160" r="146" class="rf-bg"/><circle cx="160" cy="160" r="146" class="rf-fg" id="rf-arc" transform="rotate(-90 160 160)"/></svg>
+      <div class="rf-in"><b id="rf-val">1:30</b><small id="rf-next"></small></div>
+    </div>
+    <div class="rf-btns">
+      <button type="button" class="rf-btn" data-timer="-15" aria-label="Togli 15 secondi">−15s</button>
+      <button type="button" class="rf-btn skip" data-timer="stop" aria-label="Salta il recupero">Salta</button>
+      <button type="button" class="rf-btn" data-timer="15" aria-label="Aggiungi 15 secondi">+15s</button>
+    </div>
+  </div>
+
   <nav class="tabbar" aria-label="Sezioni">
     <button type="button" class="tab active" data-tab="oggi">
       <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M12 2c3.5 3 6.5 6.6 6.5 11a6.5 6.5 0 0 1-13 0c0-2.6 1.1-4.7 2.7-6.4.2 2 1.2 3.4 2.6 3.9C10.3 7.6 10.8 4.6 12 2zm0 18a3 3 0 0 0 3-3c0-1.5-.8-2.8-2-4-.3 1.3-1.1 2.2-2.2 2.6-.9.3-1.8 1-1.8 2.4a3 3 0 0 0 3 2z"/></svg>

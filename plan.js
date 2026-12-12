@@ -67,6 +67,7 @@ function planDefaults() {
     meals,
     refeed: { every: 14, extra: 400, fat: 55, balance: true },
     water: 2500,             // ml a day
+    adapt: true,             // skipped or smaller meals: the rest moves to the meals still to eat
   };
 }
 function mergePlan(raw) {
@@ -374,12 +375,104 @@ function applyAdvice(delta) {
   toast(`Piano aggiornato: ${delta > 0 ? '+' : '−'}${fmt(Math.abs(delta))} kcal al giorno`, () => { shiftPlanKcal(-delta); render(); });
 }
 
+// ---------- adaptive plan ----------
+// When a planned meal is skipped, or eaten smaller than planned, the calories and
+// protein still missing go to the meals left to eat today: protein foods and the
+// other foods are scaled separately so both kcal and protein land on target;
+// vegetables stay as they are.
+const slotOrder = () => SLOTS.map((x) => x.id);
+const ADAPT_MIN = 0.4, ADAPT_MAX = 2.2;
+function adaptivePlan(k) {
+  const type = dayType(k);
+  const base = planMeals(type, k);
+  const out = { meals: base, remaining: base.map((m) => m.slot), skipped: [], partial: [], extraKcal: 0, extraP: 0, active: false };
+  const today = dkey();
+  if (!state.plan.on || !state.plan.adapt || k < today) return out;
+  const list = dayEntries(k);
+  const eatenSlots = new Set(list.map((e) => e.slot));
+  const cur = k === today ? slotOrder().indexOf(suggestedSlot()) : 0;
+  const lastEaten = Math.max(-1, ...Array.from(eatenSlots).map((x) => slotOrder().indexOf(x)));
+  const start = Math.max(cur, lastEaten + 1);
+  const idx = (m) => slotOrder().indexOf(m.slot);
+  const rem = base.filter((m) => idx(m) >= start && !eatenSlots.has(m.slot));
+  out.remaining = rem.map((m) => m.slot);
+  out.skipped = base.filter((m) => idx(m) < start && !eatenSlots.has(m.slot)).map((m) => m.slot);
+  out.partial = base.filter((m) => eatenSlots.has(m.slot)).filter((m) => {
+    const planned = sumVals(m.items).kcal, ate = sumVals(list.filter((e) => e.slot === m.slot)).kcal;
+    return planned > 0 && ate < planned * 0.85;
+  }).map((m) => m.slot);
+  if (!rem.length) return out;
+  const t = targetsFor(k);
+  const eaten = sumVals(list);
+  const items = rem.flatMap((m) => m.items);
+  const grp = { p: [], o: [], v: [] };
+  items.forEach((it) => { const c = foodCat(it.n); grp[c === 'p' ? 'p' : c === 'veg' || c === 'x' ? 'v' : 'o'].push(it); });
+  const S = (a) => sumVals(a);
+  const P = S(grp.p), O = S(grp.o), V = S(grp.v);
+  const wantK = Math.max(0, t.kcal - eaten.kcal - V.kcal);
+  const wantP = Math.max(0, t.p - eaten.p - V.p);
+  const cl = (x) => clamp(x, ADAPT_MIN, ADAPT_MAX);
+  let sp = 1, so = 1;
+  const det = P.kcal * O.p - O.kcal * P.p;
+  if (P.kcal > 0 && O.kcal > 0 && Math.abs(det) > 1e-6) {
+    sp = (wantK * O.p - O.kcal * wantP) / det;
+    so = (P.kcal * wantP - wantK * P.p) / det;
+    if (!(sp >= ADAPT_MIN && sp <= ADAPT_MAX && so >= ADAPT_MIN && so <= ADAPT_MAX)) {
+      // cannot hit both: protein first, then the rest of the kcal from the other foods
+      sp = cl(P.p > 0 ? (wantP - O.p) / P.p : 1);
+      so = cl((wantK - sp * P.kcal) / O.kcal);
+    }
+  } else {
+    const all = P.kcal + O.kcal;
+    sp = so = all > 0 ? cl(wantK / all) : 1;
+  }
+  sp = cl(sp); so = cl(so);
+  const before = S(items);
+  const scaled = new Set();
+  grp.p.forEach((it) => { it.g = roundG(it.g * sp, it); scaled.add(it); });
+  grp.o.forEach((it) => { it.g = roundG(it.g * so, it); scaled.add(it); });
+  const after = S(items);
+  out.extraKcal = after.kcal - before.kcal;
+  out.extraP = after.p - before.p;
+  out.active = Math.abs(out.extraKcal) >= 30 || Math.abs(out.extraP) >= 5;
+  out.scale = { p: sp, o: so };
+  return out;
+}
+// the planned items of a slot as the day stands now
+function slotPlanItems(k, slot) {
+  const a = adaptivePlan(k);
+  return a.meals.filter((m) => m.slot === slot).flatMap((m) => m.items);
+}
+function adaptNote(k, a) {
+  if (!a.active) return '';
+  const nm = (x) => SLOTS.find((s) => s.id === x).name.toLowerCase();
+  const why = [];
+  if (a.skipped.length) why.push(`hai saltato ${a.skipped.map(nm).join(' e ')}`);
+  if (a.partial.length) why.push(`a ${a.partial.map(nm).join(' e a ')} hai mangiato meno del piano`);
+  const up = a.extraKcal >= 0;
+  return `<p class="adapt-note">${why.length ? esc(why.join(', ').replace(/^./, (c) => c.toUpperCase())) + ': ' : ''}${up ? 'ho spostato' : 'ho tolto'} <b>${fmt(Math.abs(a.extraKcal))} kcal</b>${Math.abs(a.extraP) >= 3 ? ` e <b>${fmt(Math.abs(a.extraP))} g di proteine</b>` : ''} ${up ? 'su' : 'da'} ${a.remaining.map(nm).join(', ')}. Le quantità qui sotto sono già adattate.</p>`;
+}
+// quantities to eat in an empty slot, shown under it in the diary
+function slotPreview(k, slot) {
+  const a = adaptivePlan(k);
+  if (!a.remaining.includes(slot)) return '';
+  const items = a.meals.filter((m) => m.slot === slot).flatMap((m) => m.items);
+  if (!items.length) return '';
+  const orig = planMeals(dayType(k), k).filter((m) => m.slot === slot).flatMap((m) => m.items);
+  return `<ul class="plan-preview">${items.map((it, i) => { const o = orig[i]; const d = o ? it.g - o.g : 0; return `<li><span>${esc(it.name)}</span><b>${fmt(it.g)} g${esc(pieceText(it))}${a.active && Math.abs(d) >= 5 ? ` <small class="${d > 0 ? 'ad-up' : ''}">${d > 0 ? '+' : '−'}${fmt(Math.abs(d))}</small>` : ''}</b></li>`; }).join('')}</ul>`;
+}
+
 // ---------- plan in the diary ----------
 function fillFromPlan(k, onlySlot) {
   const type = dayType(k);
   if (!state.plan.days[k]) setDayType(k, type);
   const have = new Set(dayEntries(k).map((e) => e.slot));
-  const meals = planMeals(type, k).filter((m) => (onlySlot ? m.slot === onlySlot : !have.has(m.slot)));
+  const a = adaptivePlan(k);
+  // one slot: adapted quantities if it is still to eat, the plain plan otherwise;
+  // everything: only the meals still to eat (skipped ones stay empty)
+  const meals = onlySlot
+    ? (a.remaining.includes(onlySlot) ? a.meals : planMeals(type, k)).filter((m) => m.slot === onlySlot)
+    : a.meals.filter((m) => !have.has(m.slot) && a.remaining.includes(m.slot));
   const items = [];
   meals.forEach((m) => m.items.forEach((it) => items.push(Object.assign({ slot: m.slot }, it))));
   if (!items.length) return [];
@@ -388,7 +481,9 @@ function fillFromPlan(k, onlySlot) {
   return added;
 }
 function planSlotKcal(k, slot) {
-  return sumVals(planMeals(dayType(k), k).filter((m) => m.slot === slot).flatMap((m) => m.items)).kcal;
+  const a = adaptivePlan(k);
+  const src = a.remaining.includes(slot) ? a.meals : planMeals(dayType(k), k);
+  return sumVals(src.filter((m) => m.slot === slot).flatMap((m) => m.items)).kcal;
 }
 function planCard(k) {
   if (!state.plan.on) return '';
@@ -397,12 +492,14 @@ function planCard(k) {
   const isToday = k === dkey();
   const rs = refeedStatus(k);
   const have = new Set(dayEntries(k).map((e) => e.slot));
-  const missing = planMeals(type, k).filter((m) => !have.has(m.slot));
+  const ad = adaptivePlan(k);
+  const missing = ad.meals.filter((m) => !have.has(m.slot) && ad.remaining.includes(m.slot));
   const water = waterOf(k), wT = state.plan.water;
   let html = `<section class="card plan-card dt-${type}">
     <div class="seg day-seg" id="day-seg">${Object.entries(DAY_TYPES).map(([id, d]) => `<button type="button" data-daytype="${id}" class="dt-${id} ${type === id ? 'on' : ''}">${d.name}</button>`).join('')}</div>
     <p class="hint">${t.auto ? (type === 'on' ? 'Scelto in automatico: oggi hai un allenamento. ' : 'Scelto in automatico. Tocca per cambiare. ') : ''}${type === 'refeed' ? `Ricarica: +${fmt(refeedKcal())} kcal da carboidrati, grassi un po' più bassi.` : ''}${t.cut ? `Questa settimana c'è una ricarica: −${fmt(t.cut)} kcal oggi per tenere in pari la media.` : ''}</p>`;
   if (isToday && rs.due) html += `<button type="button" class="refeed-due" data-act="refeed-today"><b>Ricarica consigliata</b><span>${rs.deload ? 'Settimana di scarico in palestra: è il momento giusto. ' : ''}${rs.last ? `Sono passati ${rs.since} giorni dall'ultima.` : `Piano iniziato da ${rs.since} giorni.`} Tocca per fare oggi la ricarica.</span></button>`;
+  html += adaptNote(k, ad);
   html += `<div class="plan-actions">${missing.length ? `<button type="button" class="btn primary sm" data-act="plan-fill">Riempi dal piano · ${fmt(sumVals(missing.flatMap((m) => m.items)).kcal)} kcal</button>` : '<span class="muted small">Pasti del piano già nel diario</span>'}
       <button type="button" class="pill-btn" data-act="plan-open">Piano</button></div>
     <div class="wbub-row"><button type="button" class="wbub-btn" data-act="water-" aria-label="Togli un bicchiere">−</button>
@@ -434,6 +531,7 @@ function openPlanSheet() {
           ${meals.map((m, mi) => `<div class="pl-meal"><div class="pl-head"><b>${esc(m.name)}</b><span class="muted">${fmt(sumVals(m.items).kcal)} kcal${m.opt ? ' · non conteggiata' : ''}</span></div>
             ${m.items.map((it, ii) => `<button type="button" class="pl-item" data-mi="${mi}" data-ii="${ii}"><span>${esc(it.name)}<small>${fmt(it.g)} g${esc(pieceText(it))}</small></span><span class="muted">${fmt(entryVals(it).kcal)} kcal</span><span class="swap-ic" aria-hidden="true">⇄</span></button>`).join('')}
             <button type="button" class="ghost-btn" data-addto="${mi}">${I.plus}<span>Alimento</span></button></div>`).join('')}
+          <label class="row static"><span>Pasti adattivi<small>Se salti un pasto o ne mangi meno, calorie e proteine mancanti vanno sui pasti rimasti</small></span><input type="checkbox" class="switch" id="pl-adapt" ${P.adapt ? 'checked' : ''}></label>
           <p class="list-label">Ricarica</p>
           <div class="row static"><span>Ogni</span><div class="seg sm" id="pl-every">${[14, 21, 28].map((d) => `<button type="button" data-every="${d}" class="${P.refeed.every === d ? 'on' : ''}">${d / 7} sett</button>`).join('')}</div></div>
           <div class="row static"><span>Calorie in più</span><div class="seg sm" id="pl-extra">${[300, 400, 500, 600].map((d) => `<button type="button" data-extra="${d}" class="${P.refeed.extra === d ? 'on' : ''}">+${d}</button>`).join('')}</div></div>
@@ -446,6 +544,7 @@ function openPlanSheet() {
         const tg = e.target.dataset.tg;
         if (tg) { const v = num(e.target.value); if (v > 0) { state.plan.targets[type][tg] = Math.round(v); save(); } draw(); return; }
         if (e.target.id === 'pl-on') { state.plan.on = e.target.checked; save(); render(); }
+        if (e.target.id === 'pl-adapt') { state.plan.adapt = e.target.checked; save(); render(); }
         if (e.target.id === 'pl-bal') { state.plan.refeed.balance = e.target.checked; save(); render(); }
       });
       box.addEventListener('click', (e) => {

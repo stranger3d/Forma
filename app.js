@@ -509,6 +509,11 @@ $('v-oggi').addEventListener('click', (ev) => {
     haptic(1); renderOggi();
     toast(`Dal piano: ${fmt(sumVals(added).kcal)} kcal aggiunte`, () => { removeEntries(added.map((a) => a.id)); renderOggi(); });
   } else if (act === 'water+' || act === 'water-') { addWater(day, act === 'water+' ? 250 : -250); haptic(1); renderOggi(); }
+  else if (act === 'split') {
+    const undo = splitMissing(day); if (!undo) return;
+    haptic(1); renderOggi();
+    toast('Quantità adattate', () => { const by = {}; undo.forEach((u) => { by[u.id] = u.g; }); dayEntries().forEach((e) => { if (by[e.id] != null) e.g = by[e.id]; }); save(); renderOggi(); });
+  }
   else if (act === 'refeed-today') { setDayType(day, 'refeed'); haptic(1); renderOggi(); toast('Oggi ricarica: più carboidrati'); }
 });
 $('v-oggi').addEventListener('click', (ev) => {
@@ -1417,7 +1422,7 @@ if (!state.profile.done) setTimeout(() => openProfileSheet(true), 400);
 // version is published it downloads in the background and the app reloads onto it
 // (never while you are typing in a field).
 // keep in step with VERSION in sw.js
-const APP_VERSION = '2026.12.12-1';
+const APP_VERSION = '2026.12.12-2';
 // drop the offline copy and load everything fresh from the site (data in localStorage stays)
 async function forceUpdate() {
   save();

@@ -52,7 +52,7 @@ const roundKg = (kg) => Math.round(kg / 2.5) * 2.5;
 
 // ---------- records ----------
 const e1rm = (kg, reps) => (kg > 0 && reps > 0 ? kg * (1 + Math.min(reps, 15) / 30) : 0);
-function setE1rm(s) { return e1rm(num(s.kg), num(s.reps)); }
+function setE1rm(s) { return e1rm(setKg(s), num(s.reps)); }
 // per finished session of an exercise: {date, e1rm, top, sets}
 function exHistory(name, exceptId) {
   const out = [];
@@ -61,7 +61,7 @@ function exHistory(name, exceptId) {
     const ex = w.ex.find((e) => e.name === name); if (!ex) return;
     const done = ex.sets.filter((s) => s.done);
     if (!done.length) return;
-    out.push({ date: w.date, e1rm: Math.max(...done.map(setE1rm)), top: Math.max(...done.map((s) => num(s.kg) || 0)), sets: done, deload: !!(w.week && w.week.deload) });
+    out.push({ date: w.date, e1rm: Math.max(...done.map(setE1rm)), top: Math.max(...done.map((s) => setKg(s) || 0)), sets: done, deload: !!(w.week && w.week.deload) });
   });
   return out;
 }
@@ -86,8 +86,10 @@ function stalled(name) {
 // ---------- warm-up ----------
 function warmupText(name, kg) {
   if (exInfo(name).kind !== 'main' || !(kg > 0)) return '';
-  const r = (p) => fmt1(Math.max(2.5, roundKg(kg * p)));
-  return `Riscaldamento: 10 rip. a ${r(0.5)} kg · 5 a ${r(0.7)} kg · 2 a ${r(0.85)} kg, poi le serie vere.`;
+  const L = loadOf(name);
+  const r = (p) => fmt1(kgInput(name, Math.max(L.m === 'bb' ? L.bar : 2.5, roundKg(kg * p))));
+  const u = L.m === 'tot' ? 'kg' : `kg ${LOAD_MODES[L.m].short}`;
+  return `Riscaldamento: 10 rip. a ${r(0.5)} · 5 a ${r(0.7)} · 2 a ${r(0.85)} ${u}, poi le serie vere.`;
 }
 
 // ---------- weekly volume ----------

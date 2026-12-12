@@ -477,6 +477,7 @@ function renderOggi() {
           <b class="e-kcal">${fmt(v.kcal)}</b></button></li>`;
       }).join('') + '</ul>';
     }
+    if (!items.length && t.type) html += slotPreview(day, s.id);
     html += `<div class="slot-actions"><button type="button" class="add-btn" data-act="add" data-slot="${s.id}">${I.plus}<span>Aggiungi</span></button>
       <button type="button" class="add-btn scan-btn" data-act="scan" data-slot="${s.id}">${I.scan}<span>Scansiona</span></button>
       ${!items.length && t.type && planSlotKcal(day, s.id) > 0 ? `<button type="button" class="ghost-btn" data-act="slot-plan" data-slot="${s.id}">Dal piano · ${fmt(planSlotKcal(day, s.id))} kcal</button>` : ''}
@@ -1097,58 +1098,88 @@ function openTargetSheet() {
 // ================= PALESTRA: see gym.js =================
 
 // ---------- rest timer (keeps the end time, so it survives the app going to background) ----------
-let timerTick = null, timerEndedAt = 0;
+// Opens full screen (giant numbers, ring that empties); "Riduci" shrinks it to the
+// pill above the tab bar, a tap on the pill opens it again.
+let timerTick = null, timerEndedAt = 0, timerFull = false;
 function startTimer(sec) {
   state.timer = { end: Date.now() + sec * 1000, dur: sec };
   timerEndedAt = 0;
+  timerFull = true;
   save();
   runTimer();
 }
 function stopTimer() { state.timer = null; save(); runTimer(); }
+// what comes after the rest, for the full screen
+function timerNextText() {
+  if (typeof activeWorkout !== 'function') return '';
+  const w = activeWorkout(); if (!w) return '';
+  const nx = nextSet(w); if (!nx) return '';
+  return `Poi: ${w.ex[nx.ei].name} · serie ${nx.si + 1}`;
+}
 function runTimer() {
   clearInterval(timerTick);
-  const el = $('timer');
-  if (!state.timer) { el.hidden = true; el.classList.remove('ended'); document.body.classList.remove('has-timer'); return; }
-  el.hidden = false;
-  document.body.classList.add('has-timer');
-  const C = 2 * Math.PI * 19;
-  const arc = $('timer-arc');
+  const el = $('timer'), full = $('rest-full');
+  if (!state.timer) {
+    el.hidden = true; el.classList.remove('ended'); full.hidden = true; full.classList.remove('ended');
+    document.body.classList.remove('has-timer', 'rest-open'); return;
+  }
+  el.hidden = timerFull; full.hidden = !timerFull;
+  document.body.classList.toggle('has-timer', !timerFull);
+  document.body.classList.toggle('rest-open', timerFull);
+  const C = 2 * Math.PI * 19, CF = 2 * Math.PI * 146;
+  const arc = $('timer-arc'), farc = $('rf-arc');
   arc.style.strokeDasharray = `${C}px`;
+  farc.style.strokeDasharray = `${CF}px`;
+  $('rf-next').textContent = timerNextText();
   const step = () => {
     if (!state.timer) return runTimer();
     const left = (state.timer.end - Date.now()) / 1000;
     if (left <= 0) {
       if (!timerEndedAt) {
         timerEndedAt = Date.now();
-        el.classList.add('ended');
-        $('timer-label').textContent = 'Recupero finito';
+        el.classList.add('ended'); full.classList.add('ended');
+        $('timer-label').textContent = 'Recupero finito'; $('rf-label').textContent = 'Recupero finito';
         $('timer-val').textContent = 'Vai!'; $('timer-val').dataset.v = '';
-        arc.style.strokeDashoffset = '0px';
-        if (Date.now() - state.timer.end < 5000) { haptic(3); beep(); }
+        $('rf-val').textContent = 'Vai!';
+        arc.style.strokeDashoffset = `${C}px`; farc.style.strokeDashoffset = `${CF}px`;
+        if (Date.now() - state.timer.end < 5000) { haptic(3); setTimeout(() => haptic(3), 900); beep(); }
       }
       if (Date.now() - timerEndedAt > 6000) stopTimer();
       return;
     }
-    el.classList.remove('ended');
-    $('timer-label').textContent = 'Recupero';
+    el.classList.remove('ended'); full.classList.remove('ended');
+    $('timer-label').textContent = 'Recupero'; $('rf-label').textContent = 'Recupero';
     const tv = clock(Math.ceil(left));
-    if ($('timer-val').dataset.v !== tv) { $('timer-val').dataset.v = tv; $('timer-val').innerHTML = rollNum('timer', tv); }
-    arc.style.strokeDashoffset = `${C * (1 - left / state.timer.dur)}px`;
+    if ($('timer-val').dataset.v !== tv) { $('timer-val').dataset.v = tv; $('timer-val').innerHTML = rollNum('timer', tv); $('rf-val').textContent = tv; }
+    full.classList.toggle('last', left <= 10);
+    // the ring empties as the rest runs out
+    const off = `${C * (1 - left / state.timer.dur)}px`, foff = `${CF * (1 - left / state.timer.dur)}px`;
+    arc.style.strokeDashoffset = off; farc.style.strokeDashoffset = foff;
   };
   step();
   timerTick = setInterval(step, 250);
 }
-$('timer').addEventListener('click', (ev) => {
-  const b = ev.target.closest('[data-timer]'); if (!b || !state.timer) return;
+function timerButton(ev) {
+  const b = ev.target.closest('[data-timer]');
+  if (!b || !state.timer) return false;
   const v = b.dataset.timer;
-  if (v === 'stop') { stopTimer(); return; }
+  if (v === 'stop') { haptic(1); stopTimer(); return true; }
   const left = Math.max(0, state.timer.end - Date.now());
   const nl = Math.max(0, left + (+v) * 1000);
-  if (nl <= 0) { stopTimer(); return; }
+  if (nl <= 0) { stopTimer(); return true; }
   state.timer.end = Date.now() + nl;
   state.timer.dur = Math.max(state.timer.dur, Math.ceil(nl / 1000));
   timerEndedAt = 0;
   save(); haptic(1); runTimer();
+  return true;
+}
+$('timer').addEventListener('click', (ev) => {
+  if (timerButton(ev)) return;
+  if (state.timer) { timerFull = true; haptic(1); runTimer(); }
+});
+$('rest-full').addEventListener('click', (ev) => {
+  if (timerButton(ev)) return;
+  if (ev.target.closest('[data-rf="min"]')) { timerFull = false; haptic(1); runTimer(); }
 });
 
 // ================= PROFILO =================
@@ -1386,7 +1417,7 @@ if (!state.profile.done) setTimeout(() => openProfileSheet(true), 400);
 // version is published it downloads in the background and the app reloads onto it
 // (never while you are typing in a field).
 // keep in step with VERSION in sw.js
-const APP_VERSION = '2026.11.22-20';
+const APP_VERSION = '2026.12.12-1';
 // drop the offline copy and load everything fresh from the site (data in localStorage stays)
 async function forceUpdate() {
   save();

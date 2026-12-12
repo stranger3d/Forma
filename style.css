@@ -971,3 +971,66 @@ section.block { border-radius: 40px 40px 40px 16px; }
 #v-profilo .rows:nth-of-type(odd) { border-radius: 14px 40px 40px 40px; }
 #v-profilo .rows:nth-of-type(even) { border-radius: 40px 40px 14px 40px; }
 .plan-row { border-radius: 99px 40px 40px 99px; padding-left: 26px; }
+
+/* ---------- rest timer, full screen ---------- */
+.rest-full { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+  padding: calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 28px);
+  background: radial-gradient(120% 70% at 50% 35%, rgba(185, 160, 255, .22), transparent 60%), var(--bg); animation: rf-in .35s var(--spring); }
+.rest-full[hidden] { display: none; }
+@keyframes rf-in { from { opacity: 0; transform: scale(.97); } }
+body.rest-open { overflow: hidden; }
+.rf-close { position: absolute; top: calc(env(safe-area-inset-top) + 12px); left: 14px; display: flex; align-items: center; gap: 4px; height: 40px; padding: 0 14px 0 8px;
+  border-radius: 99px; background: var(--card2); color: var(--muted); font-weight: 600; }
+.rf-label { margin: 0; font-size: 15px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 650; }
+.rf-ring { position: relative; width: min(84vw, 380px); aspect-ratio: 1; }
+.rf-ring svg { width: 100%; height: 100%; }
+.rf-bg, .rf-fg { fill: none; stroke-width: 16; }
+.rf-bg { stroke: var(--card2); }
+.rf-fg { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset .25s linear, stroke .3s; }
+.rf-in { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 8px; padding: 0 16%; }
+.rf-in b { font-size: clamp(76px, 25vw, 132px); line-height: 1; font-weight: 750; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.rf-in small { color: var(--muted); font-size: 14px; line-height: 1.3; }
+.rest-full.last .rf-fg { stroke: var(--lime); }
+.rest-full.last .rf-in b { color: var(--lime); }
+.rf-btns { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; width: min(100%, 420px); }
+.rf-btn { height: 64px; border-radius: 22px; background: var(--card2); font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rf-btn:active { transform: scale(.96); }
+.rf-btn.skip { background: var(--accent-grad, var(--accent)); color: var(--on-accent); }
+.rest-full.ended { background: radial-gradient(120% 70% at 50% 35%, rgba(210, 245, 106, .28), transparent 60%), var(--bg); }
+.rest-full.ended .rf-in b { color: var(--lime); animation: breathe-t 1.4s ease-in-out 3; }
+@keyframes breathe-t { 50% { transform: scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { .rest-full, .rest-full.ended .rf-in b { animation: none; } }
+
+/* ---------- load mode per exercise ---------- */
+.load-chip { justify-self: start; display: inline-flex; align-items: center; height: 30px; padding: 0 12px; margin: -2px 0 8px; border-radius: 99px;
+  background: var(--card2); color: var(--muted); font-size: 13px; font-weight: 600; }
+.load-chip.lm-db, .load-chip.lm-bb { color: var(--accent-ink); background: var(--accent-soft); }
+.kg-cell { position: relative; display: block; min-width: 0; }
+.kg-tot { position: absolute; left: 0; right: 0; bottom: 2px; text-align: center; font-size: 10px; color: var(--muted); pointer-events: none; font-variant-numeric: tabular-nums; }
+.kg-tot:empty { display: none; }
+.kg-cell:has(.kg-tot:not(:empty)) input { padding-bottom: 10px; }
+.load-list button { display: grid; gap: 2px; }
+.load-list button small { color: var(--muted); font-weight: 500; font-size: 13px; }
+.load-list button.on { background: var(--accent-soft); color: var(--accent-ink); }
+
+/* ---------- training calendar ---------- */
+.cal-card h3 { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cal-nav { display: flex; gap: 6px; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 8px; }
+.cal-grid .cw { text-align: center; font-size: 11px; color: var(--muted); font-weight: 650; padding-bottom: 2px; }
+.cal-d { aspect-ratio: 1; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.cal-d.out { visibility: hidden; }
+.cal-d.today { box-shadow: inset 0 0 0 1.5px var(--accent-ink); color: var(--text, inherit); }
+.cal-d.on { background: color-mix(in srgb, var(--gc) 22%, transparent); color: var(--text, inherit); font-weight: 700; }
+.cal-d.on i { width: 7px; height: 7px; border-radius: 50%; background: var(--gc); }
+.cal-d small { font-size: 9px; line-height: 1; color: var(--gc); font-weight: 700; letter-spacing: .02em; text-transform: uppercase; }
+.cal-sum { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 10px; font-size: 13px; color: var(--muted); }
+.cal-sum b { color: var(--text, inherit); }
+
+/* ---------- adaptive plan in the diary ---------- */
+.adapt-note { margin: 8px 0 0; padding: 10px 12px; border-radius: 14px; background: var(--accent-soft); font-size: 13px; line-height: 1.4; }
+.adapt-note b { color: var(--accent-ink); }
+.plan-preview { margin: 0 0 10px; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.plan-preview li { display: flex; justify-content: space-between; gap: 10px; }
+.plan-preview li b { color: var(--accent-ink); font-weight: 650; font-variant-numeric: tabular-nums; }
+.plan-preview .ad-up { color: var(--lime); }

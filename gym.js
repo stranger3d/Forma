@@ -129,6 +129,8 @@ function gymDefaults() {
     budget: 55,        // otherwise: minutes available
     warmup: 5,         // minutes of warm-up before the first exercise
     cycle: { start: null, len: 5 }, // mesocycle (coach.js): start Monday, weeks
+    bar: 20,           // bar weight for barbell exercises (kg), default for every exercise
+    loads: {},         // exercise name -> {m: 'tot'|'db'|'bb', bar}
     ver: 2,
   };
 }
@@ -139,6 +141,8 @@ function mergeGym(raw) {
   out.recovery = Object.assign({}, d.recovery, (raw && raw.recovery) || {});
   if (!Array.isArray(out.order)) out.order = d.order;
   out.cycle = Object.assign({}, d.cycle, (raw && raw.cycle) || {});
+  if (!out.loads || typeof out.loads !== 'object' || Array.isArray(out.loads)) out.loads = {};
+  if (!(num(out.bar) >= 0)) out.bar = 20;
   // version 1 templates: replace with the definitive ones
   if (!raw || raw.ver !== 2) { out.templates = d.templates; out.warmup = d.warmup; out.ver = 2; }
   return out;
@@ -155,8 +159,58 @@ function lastSets(name, exceptId) {
   }
   return null;
 }
-function setsText(sets) { return sets.map((s) => `${s.kg !== '' && s.kg != null ? fmt1(num(s.kg)) : '–'}×${s.reps || '–'}`).join(', '); }
-function volume(w) { return w.ex.reduce((a, e) => a + e.sets.reduce((b, s) => b + (s.done ? (num(s.kg) || 0) * (num(s.reps) || 0) : 0), 0), 0); }
+// ---------- load: what the kg box means for an exercise ----------
+// tot: the whole weight (machines, cables); db: one dumbbell (total ×2);
+// bb: plates on one side (total = side ×2 + bar). Each set keeps the mode it was
+// typed with (s.m, s.bar), so older sets without a mode stay totals.
+const LOAD_MODES = {
+  tot: { name: 'Peso totale', short: 'totale', col: 'kg' },
+  db: { name: 'Manubri · peso di uno', short: 'per manubrio', col: 'kg ×2' },
+  bb: { name: 'Bilanciere · peso per lato', short: 'per lato', col: 'kg/lato' },
+};
+function guessLoad(name) {
+  const n = norm(name);
+  if (/manubri|manubrio|curl a martello|curl concentrato|curl su panca|alzate laterali stripping|croci su panca|affondi bulgari/.test(n)) return 'db';
+  if (/bilanciere|squat|stacco|hip thrust|french press|curl bilanciere/.test(n)) return 'bb';
+  return 'tot';
+}
+function loadOf(name) {
+  const c = (state.gym.cfg.loads || {})[name];
+  const m = c && LOAD_MODES[c.m] ? c.m : guessLoad(name);
+  const bar = c && num(c.bar) >= 0 ? num(c.bar) : state.gym.cfg.bar;
+  return { m, bar: Number.isFinite(bar) ? bar : 20 };
+}
+function setLoad(name, m, bar) {
+  if (!state.gym.cfg.loads) state.gym.cfg.loads = {};
+  state.gym.cfg.loads[name] = { m, bar: Number.isFinite(bar) ? bar : loadOf(name).bar };
+}
+const kgTotal = (v, m, bar) => { const x = num(v); if (!Number.isFinite(x)) return NaN; return m === 'db' ? x * 2 : m === 'bb' ? x * 2 + (num(bar) || 0) : x; };
+// total kg of a set (records, e1RM and volume use this)
+function setKg(s) { return kgTotal(s.kg, s.m, s.bar); }
+// a total turned into what to type for the exercise's mode now
+function kgInput(name, total) {
+  if (!Number.isFinite(total)) return NaN;
+  const L = loadOf(name);
+  const v = L.m === 'db' ? total / 2 : L.m === 'bb' ? (total - L.bar) / 2 : total;
+  return Math.max(0, Math.round(v * 4) / 4);
+}
+// the smallest sensible jump, as a total
+function loadStep(name) {
+  const L = loadOf(name), k = exInfo(name).kind;
+  if (L.m === 'db') return k === 'iso' ? 2 : 4;   // 1-2 kg per dumbbell
+  if (L.m === 'bb') return k === 'iso' ? 2.5 : 5; // 1.25-2.5 kg per side
+  return KIND[k].step;
+}
+// "22 kg per manubrio (44)" or "60 kg"
+function kgLabel(name, total) {
+  const L = loadOf(name);
+  if (L.m === 'tot') return `${fmt1(total)} kg`;
+  return `${fmt1(kgInput(name, total))} kg ${LOAD_MODES[L.m].short} (${fmt1(total)} tot.)`;
+}
+function setsText(sets, name) {
+  return sets.map((s) => { const t = setKg(s); return `${Number.isFinite(t) ? fmt1(name ? kgInput(name, t) : t) : '–'}×${s.reps || '–'}`; }).join(', ');
+}
+function volume(w) { return w.ex.reduce((a, e) => a + e.sets.reduce((b, s) => b + (s.done ? (setKg(s) || 0) * (num(s.reps) || 0) : 0), 0), 0); }
 function dur(ms) { const m = Math.round(ms / 60000); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${pad(m % 60)}`; }
 function clock(sec) { sec = Math.max(0, Math.round(sec)); return `${Math.floor(sec / 60)}:${pad(sec % 60)}`; }
 const hhmm = (t) => { const d = new Date(t); return `${d.getHours()}:${pad(d.getMinutes())}`; };
@@ -248,18 +302,20 @@ function progression(name, target, exceptId, wk) {
   const last = lastSets(name, exceptId);
   if (!last) return null;
   const [lo, hi] = repRange(target.reps);
-  const kgs = last.sets.map((s) => num(s.kg)).filter((x) => x > 0);
+  const kgs = last.sets.map(setKg).filter((x) => x > 0);
   const kg = kgs.length ? Math.max(...kgs) : NaN;
   const reps = last.sets.map((s) => num(s.reps) || 0);
-  const step = KIND[exInfo(name).kind].step;
-  if (!Number.isFinite(kg)) return { kg: NaN, up: false, text: 'Ultima volta: ' + setsText(last.sets) };
-  if (wk && wk.deload) return { kg: roundKg(kg * 0.85) || kg, up: false, text: `Scarico: ${fmt1(roundKg(kg * 0.85))} kg, serie comode` };
-  if (last.sets.length >= Math.min(target.sets, last.sets.length) && reps.every((r) => r >= hi)) return { kg: kg + step, up: true, text: `Hai chiuso ${hi} rip. in tutte le serie: sali a ${fmt1(kg + step)} kg` };
+  const step = loadStep(name);
+  const L = (t) => kgLabel(name, t);
+  if (!Number.isFinite(kg)) return { kg: NaN, up: false, text: 'Ultima volta: ' + setsText(last.sets, name) };
+  if (wk && wk.deload) { const d = roundTo(kg * 0.85, step / 2) || kg; return { kg: d, up: false, text: `Scarico: ${L(d)}, serie comode` }; }
+  if (last.sets.length >= Math.min(target.sets, last.sets.length) && reps.every((r) => r >= hi)) return { kg: kg + step, up: true, text: `Hai chiuso ${hi} rip. in tutte le serie: sali a ${L(kg + step)}` };
   const drop = reps.length >= 3 && reps[0] > 0 && reps[reps.length - 1] < reps[0] * 0.6;
-  if (drop) return { kg, up: false, text: `L'ultima volta sei crollato (${reps[0]} → ${reps[reps.length - 1]} rip.): recupero più lungo o −${fmt1(step)} kg` };
-  if (reps.some((r) => r < lo)) return { kg, up: false, text: `Resta a ${fmt1(kg)} kg e punta a ${lo}+ rip.` };
-  return { kg, up: false, text: `Stesso peso, ${fmt1(kg)} kg: aggiungi una ripetizione dove puoi` };
+  if (drop) return { kg, up: false, text: `L'ultima volta sei crollato (${reps[0]} → ${reps[reps.length - 1]} rip.): recupero più lungo o −${fmt1(step)} kg totali` };
+  if (reps.some((r) => r < lo)) return { kg, up: false, text: `Resta a ${L(kg)} e punta a ${lo}+ rip.` };
+  return { kg, up: false, text: `Stesso peso, ${L(kg)}: aggiungi una ripetizione dove puoi` };
 }
+const roundTo = (v, st) => Math.round(v / st) * st;
 
 // ---------- starting a workout ----------
 function newExercise(name, w, target) {
@@ -377,6 +433,7 @@ function renderPalestra() {
     <div class="sheet-actions"><button type="button" class="btn" data-g="tpl-edit">Modifica scheda</button><button type="button" class="btn primary" data-g="start-group" ${tpl.length ? '' : 'disabled'}>Inizia ${esc(GROUPS.find((g) => g.id === sel).name.toLowerCase())}</button></div>
   </section>`;
   html += `<button type="button" class="card start-card free" data-g="start"><b>Allenamento libero</b><span>Senza scheda: aggiungi gli esercizi mentre ti alleni.</span>${I.chev}</button>`;
+  html += calendarCard();
   const hist = state.gym.workouts.filter((x) => x.end).slice().reverse();
   if (hist.length) {
     const weekAgo = Date.now() - 7 * 864e5;
@@ -391,6 +448,39 @@ function renderPalestra() {
   if (typeof startAnims === 'function') startAnims($('v-palestra'));
 }
 let gymSel = null;
+let calMonth = null; // 'YYYY-MM' shown in the calendar
+// group trained in a workout: the one chosen, or the most worked in a free session
+function workoutGroup(w) {
+  if (w.group) return w.group;
+  const n = {};
+  w.ex.forEach((e) => { const g = exInfo(e.name).group; n[g] = (n[g] || 0) + e.sets.filter((s) => s.done).length; });
+  const best = Object.keys(n).filter((g) => GROUPS.some((x) => x.id === g)).sort((a, b) => n[b] - n[a])[0];
+  return best || 'altro';
+}
+// month view: each trained day carries the colour and name of the group, nothing else
+function calendarCard() {
+  const today = dkey();
+  const ym = calMonth || today.slice(0, 7);
+  const [y, m] = ym.split('-').map(Number);
+  const first = new Date(y, m - 1, 1), days = new Date(y, m, 0).getDate();
+  const lead = (first.getDay() + 6) % 7;
+  const byDay = {};
+  state.gym.workouts.forEach((w) => { if (w.end && w.date.slice(0, 7) === ym && !byDay[w.date]) byDay[w.date] = workoutGroup(w); });
+  const count = {};
+  Object.values(byDay).forEach((g) => { count[g] = (count[g] || 0) + 1; });
+  const name = (g) => (GROUPS.find((x) => x.id === g) || { name: 'Altro' }).name;
+  let cells = 'LMMGVSD'.split('').map((d) => `<span class="cw">${d}</span>`).join('');
+  for (let i = 0; i < lead; i++) cells += '<span class="cal-d out"></span>';
+  for (let d = 1; d <= days; d++) {
+    const k = `${ym}-${pad(d)}`, g = byDay[k];
+    cells += `<span class="cal-d ${g ? 'on g-' + g : ''} ${k === today ? 'today' : ''}" ${g ? `aria-label="${d}: ${esc(name(g))}"` : ''}>${d}${g ? `<small>${esc(name(g).slice(0, 3))}</small>` : ''}</span>`;
+  }
+  const tot = Object.keys(byDay).length;
+  const label = `${['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'][m - 1]} ${y}`;
+  return `<section class="card cal-card"><h3><span>${label}</span><span class="cal-nav"><button type="button" class="icon-btn sm" data-g="cal-prev" aria-label="Mese prima">${I.left}</button><button type="button" class="icon-btn sm" data-g="cal-next" aria-label="Mese dopo" ${ym >= today.slice(0, 7) ? 'disabled' : ''}>${I.right}</button></span></h3>
+    <div class="cal-grid">${cells}</div>
+    <p class="cal-sum"><span><b>${tot}</b> ${tot === 1 ? 'allenamento' : 'allenamenti'}</span>${Object.keys(count).map((g) => `<span><i class="gdot g-${g}"></i>${esc(name(g))} ${count[g]}</span>`).join('')}</p></section>`;
+}
 let focusBlock = null; // {id, bi}: block opened by hand in the session
 
 function renderSession(w) {
@@ -425,21 +515,25 @@ function renderSession(w) {
       const firstMain = info.kind === 'main' && w.ex.findIndex((x) => exInfo(x.name).kind === 'main') === ei && !e.sets.some((x) => x.done);
       const workKg = pr && Number.isFinite(pr.kg) ? pr.kg : NaN;
       const last = lastSets(e.name, w.id);
+      const ld = loadOf(e.name);
+      const inKg = (t) => (Number.isFinite(t) ? fmt1(kgInput(e.name, t)) : '');
       html += `<div class="ex" data-ei="${ei}"><div class="ex-head"><div><h3>${sup ? `<span class="ss-n">${String.fromCharCode(65 + bi)}${k + 1}</span> ` : ''}${esc(e.name)}</h3>
           <small class="muted">${tg ? `${tg.sets}×${esc(tg.reps)} · ` : ''}${rir != null ? `RIR ${rir}${w.week && w.week.peak && info.kind === 'main' ? ' (ultima serie a cedimento)' : ''} · ` : ''}tempo ${TEMPO[info.kind] || '2-1-1'}</small>
-          <small class="muted">${last ? 'ultima: ' + esc(setsText(last.sets)) : 'prima volta'}</small>
+          <small class="muted">${last ? 'ultima: ' + esc(setsText(last.sets, e.name)) : 'prima volta'}</small>
           ${firstMain && workKg > 0 ? `<small class="warm">${esc(warmupText(e.name, workKg))}</small>` : ''}
           ${pr && pr.up ? `<small class="prog up">▲ ${esc(pr.text)}</small>` : pr && Number.isFinite(pr.kg) ? `<small class="prog">${esc(pr.text)}</small>` : ''}</div>
         <button type="button" class="icon-btn sm info-btn" data-info="${esc(e.name)}" aria-label="Come si fa ${esc(e.name)}">i</button></div>
-        <div class="sets"><div class="set-row head"><span>Serie</span><span>kg</span><span>Rip.</span><span></span></div>
+        <button type="button" class="load-chip lm-${ld.m}" data-g="load" data-ei="${ei}">${esc(LOAD_MODES[ld.m].name)}${ld.m === 'bb' ? ` · barra ${fmt1(ld.bar)} kg` : ''}</button>
+        <div class="sets"><div class="set-row head"><span>Serie</span><span>${LOAD_MODES[ld.m].col}</span><span>Rip.</span><span></span></div>
         ${e.sets.map((s, si) => {
           const prevHere = si ? e.sets[si - 1] : null;
           const lastS = last && last.sets[Math.min(si, last.sets.length - 1)];
-          const phKg = pr && (pr.up || (w.week && w.week.deload)) && Number.isFinite(pr.kg) ? fmt1(pr.kg) : lastS && lastS.kg !== '' ? fmt1(num(lastS.kg)) : prevHere && prevHere.kg !== '' ? fmt1(num(prevHere.kg)) : '';
+          const phKg = pr && (pr.up || (w.week && w.week.deload)) && Number.isFinite(pr.kg) ? inKg(pr.kg) : lastS && lastS.kg !== '' ? inKg(setKg(lastS)) : prevHere && prevHere.kg !== '' ? inKg(setKg(prevHere)) : '';
+          const tot = s.kg !== '' && ld.m !== 'tot' ? setKg(s) : NaN;
           const phReps = lastS ? lastS.reps : prevHere && prevHere.reps ? prevHere.reps : tg ? String(repRange(tg.reps)[1]) : '';
           const cur = nx && nx.ei === ei && nx.si === si;
           return `<div class="set-row ${s.done ? 'done' : ''} ${cur ? 'cur' : ''} ${s.pr ? 'pr' : ''}" data-si="${si}"><button type="button" class="set-n" data-g="set-rm" data-ei="${ei}" data-si="${si}" aria-label="Togli serie ${si + 1}">${si + 1}</button>
-            <input inputmode="decimal" data-f="kg" data-ei="${ei}" data-si="${si}" value="${esc(s.kg)}" placeholder="${esc(phKg)}" aria-label="Kg serie ${si + 1}">
+            <label class="kg-cell"><input inputmode="decimal" data-f="kg" data-ei="${ei}" data-si="${si}" value="${esc(s.kg)}" placeholder="${esc(phKg)}" aria-label="Kg ${esc(LOAD_MODES[ld.m].short)} serie ${si + 1}"><small class="kg-tot" data-tot="${ei}-${si}">${Number.isFinite(tot) ? `= ${fmt1(tot)} kg` : ''}</small></label>
             <input inputmode="numeric" data-f="reps" data-ei="${ei}" data-si="${si}" value="${esc(s.reps)}" placeholder="${esc(phReps)}" aria-label="Ripetizioni serie ${si + 1}">
             <button type="button" class="set-ok" data-g="set-ok" data-ei="${ei}" data-si="${si}" aria-label="Serie ${si + 1} fatta" aria-pressed="${s.done}">${I.check}</button></div>`;
         }).join('')}</div>
@@ -502,7 +596,7 @@ function openExerciseInfo(names) {
     body: `${typeof exerciseAnim === 'function' ? exerciseAnim(name) : ''}
       ${info.muscles ? `<p class="list-label first">Muscoli</p><p class="ex-muscles">${esc(info.muscles)}</p>` : ''}
       ${info.how ? `<p class="list-label">Come si fa</p><p class="ex-how">${esc(info.how)}</p>` : '<p class="hint">Nessuna descrizione per questo esercizio.</p>'}
-      ${last ? `<p class="hint">Ultima volta (${esc(dayLabel(last.date))}): ${esc(setsText(last.sets))}</p>` : ''}`,
+      ${last ? `<p class="hint">Ultima volta (${esc(dayLabel(last.date))}): ${esc(setsText(last.sets, name))} · ${esc(LOAD_MODES[loadOf(name).m].short)}</p>` : ''}`,
     onMount(el) { if (typeof startAnims === 'function') startAnims(el); },
   });
 }
@@ -626,6 +720,7 @@ function openGymSettings() {
         <label class="field"><span>Altrimenti min</span><input name="budget" inputmode="numeric" value="${cfg.budget}"></label>
         <label class="field"><span>Riscaldamento</span><input name="warmup" inputmode="numeric" value="${cfg.warmup}"></label></div>
       <p class="hint">Se inizi entro 2 ore dall'orario di fine, la sessione deve chiudersi a quell'ora. Altrimenti hai i minuti indicati.</p>
+      <label class="field"><span>Peso della barra (kg), per gli esercizi con bilanciere</span><input name="bar" inputmode="decimal" value="${fmt1(cfg.bar)}"></label>
       <p class="list-label">Ciclo di allenamento</p>
       <div class="row static"><span>Settimane (l'ultima è di scarico)</span><div class="seg sm" id="gc-len">${[4, 5, 6].map((n) => `<button type="button" data-len="${n}" class="${cfg.cycle.len === n ? 'on' : ''}">${n}</button>`).join('')}</div></div>
       <div class="row static"><span>Settimana attuale<small>${esc(weekInfo().name)}, ${weekInfo().i + 1} di ${weekInfo().len}</small></span><button type="button" class="link" id="gc-restart">Ricomincia da qui</button></div>
@@ -656,6 +751,8 @@ function openGymSettings() {
         if (/^\d{1,2}:\d{2}$/.test(form.end.value)) cfg.end = form.end.value;
         const b = num(form.budget.value); if (b >= 15 && b <= 240) cfg.budget = Math.round(b);
         const wu = num(form.warmup.value); if (wu >= 0 && wu <= 30) cfg.warmup = Math.round(wu);
+        const bar = num(form.bar.value);
+        if (bar >= 0 && bar <= 60 && bar !== cfg.bar) { const old = cfg.bar; cfg.bar = bar; Object.values(cfg.loads || {}).forEach((l) => { if (l.bar === old) l.bar = bar; }); }
         cfg.recovery = rec; cfg.order = order;
         if (restart || len !== cfg.cycle.len) { cfg.cycle.len = len; if (restart) cfg.cycle.start = weekStart(dkey()); }
         save(); sh.close(); renderPalestra();
@@ -670,8 +767,14 @@ function gymInit() {
   view.addEventListener('input', (ev) => {
     const t = ev.target; if (!t.dataset.f) return;
     const w = activeWorkout(); if (!w) return;
-    const s = w.ex[+t.dataset.ei].sets[+t.dataset.si];
+    const ex = w.ex[+t.dataset.ei];
+    const s = ex.sets[+t.dataset.si];
     s[t.dataset.f] = t.value.trim();
+    if (t.dataset.f === 'kg') {
+      stampLoad(ex.name, s);
+      const tl = view.querySelector(`[data-tot="${t.dataset.ei}-${t.dataset.si}"]`);
+      if (tl) { const tot = s.m && s.kg !== '' ? setKg(s) : NaN; tl.textContent = Number.isFinite(tot) ? `= ${fmt1(tot)} kg` : ''; }
+    }
     saveSoon();
   });
   view.addEventListener('focusin', (ev) => { if (ev.target.dataset.f) ev.target.select(); });
@@ -697,6 +800,11 @@ function gymInit() {
     else if (g === 'ex-add') openExercisePicker();
     else if (g === 'finish') finishWorkout();
     else if (g === 'wo-open') openWorkoutDetail(b.dataset.id);
+    else if (g === 'cal-prev' || g === 'cal-next') {
+      const [y, m] = (calMonth || dkey().slice(0, 7)).split('-').map(Number);
+      const d = new Date(y, m - 1 + (g === 'cal-next' ? 1 : -1), 1);
+      calMonth = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; haptic(1); renderPalestra();
+    }
     else if (!w) return;
     else if (g === 'set-ok') { focusBlock = null; onSetDone(w, +b.dataset.ei, +b.dataset.si, b); }
     else if (g === 'focus' || g === 'prev' || g === 'next') {
@@ -722,6 +830,11 @@ function gymInit() {
       bl.rest = opts[(opts.indexOf(bl.rest) + 1) % opts.length] || 90;
       haptic(1); save(); renderPalestra();
     } else if (g === 'block-menu') openBlockMenu(w, +b.dataset.bi);
+    else if (g === 'load') openLoadSheet(w.ex[+b.dataset.ei].name, () => {
+      // sets still to do follow the new mode; done sets keep the one they were typed with
+      w.ex.forEach((x) => { if (x.name === w.ex[+b.dataset.ei].name) x.sets.forEach((st) => { if (!st.done && st.kg !== '') stampLoad(x.name, st); }); });
+      save(); renderPalestra();
+    });
   });
   setInterval(gymTick, 1000);
 }
@@ -731,6 +844,7 @@ function onSetDone(w, ei, si, btn) {
   s.done = !s.done;
   if (s.done) {
     row.querySelectorAll('input').forEach((inp) => { if (!inp.value && inp.placeholder) { inp.value = inp.placeholder; s[inp.dataset.f] = inp.placeholder.replace(',', '.'); } });
+    stampLoad(w.ex[ei].name, s);
     haptic(1);
     s.pr = isRecord(w.ex[ei].name, s, w);
     if (s.pr) { haptic(2); toast(`Record su ${w.ex[ei].name}: ${fmt1(setE1rm(s))} kg di massimale stimato`); $('toast').classList.add('rec'); }
@@ -764,6 +878,35 @@ function openBlockMenu(w, bi) {
         else if (a === 'cut') blocks[bi].ex.forEach((i) => { const sets = w.ex[i].sets; const k = sets.map((s) => s.done).lastIndexOf(false); if (k >= 0 && sets.length > 1) sets.splice(k, 1); });
         else if (a === 'skip') blocks[bi].ex.forEach((i) => { w.ex[i].sets = w.ex[i].sets.filter((s) => s.done); if (!w.ex[i].sets.length) w.ex[i].sets = []; });
         save(); sh.close(); renderPalestra();
+      });
+    },
+  });
+}
+
+// remember on a set how its kg was typed
+function stampLoad(name, s) {
+  const L = loadOf(name);
+  if (L.m === 'tot') { delete s.m; delete s.bar; } else { s.m = L.m; if (L.m === 'bb') s.bar = L.bar; else delete s.bar; }
+}
+// pick how the weight of an exercise is written
+function openLoadSheet(name, done) {
+  const L = loadOf(name);
+  let m = L.m;
+  const sh = openSheet({
+    title: 'Peso · ' + name,
+    body: `<div class="menu-list load-list">${Object.entries(LOAD_MODES).map(([id, d]) => `<button type="button" data-lm="${id}" class="${id === m ? 'on' : ''}"><b>${esc(d.name)}</b><small>${id === 'db' ? 'Scrivi 20: il totale è 40 kg (due manubri)' : id === 'bb' ? 'Scrivi 20: il totale è 20 × 2 + la barra' : 'Macchine e cavi: scrivi il peso del pacco'}</small></button>`).join('')}</div>
+      <label class="field" id="lm-bar-f" ${m === 'bb' ? '' : 'hidden'}><span>Peso della barra (kg)</span><input inputmode="decimal" id="lm-bar" value="${fmt1(L.bar)}"></label>
+      <p class="hint">Record, massimale stimato e volume usano sempre il peso totale. Le serie già fatte restano come le hai scritte.</p>
+      <div class="sheet-actions"><button type="button" class="btn primary" id="lm-ok">Salva</button></div>`,
+    onMount(el) {
+      el.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-lm]');
+        if (b) { m = b.dataset.lm; el.querySelectorAll('[data-lm]').forEach((x) => x.classList.toggle('on', x === b)); el.querySelector('#lm-bar-f').hidden = m !== 'bb'; return; }
+        if (e.target.closest('#lm-ok')) {
+          const bar = num(el.querySelector('#lm-bar').value);
+          setLoad(name, m, bar >= 0 && bar <= 60 ? bar : L.bar);
+          haptic(1); sh.close(); if (done) done();
+        }
       });
     },
   });

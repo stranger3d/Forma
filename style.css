@@ -427,9 +427,9 @@ body.has-timer #views { padding-bottom: calc(var(--tabh) + env(safe-area-inset-b
 .tpl-ex { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 3px 0; font-weight: 600; }
 .tpl-ex .tpl-name { flex: 1; min-width: 0; }
 .tpl-thumb { flex: none; width: 72px; }
-.ex-anim.xs { margin: 0; border-radius: 10px; background: var(--card); }
+.ex-anim.xs { margin: 0; border-radius: 10px; }
 .ex-anim.xs svg { max-height: 62px; }
-.ex-anim.xs .fg { stroke-width: 8; }
+.ex-anim.xs .arrow, .ex-anim.xs .cable { display: none; }
 .ex-anim.xs .ground { display: none; }
 .tpl-ex small { color: var(--muted); font-variant-numeric: tabular-nums; }
 .tpl-rest { font-size: 12px; }
@@ -475,22 +475,33 @@ body.has-timer #views { padding-bottom: calc(var(--tabh) + env(safe-area-inset-b
 .te-actions { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 6px; font-size: 14px; }
 
 /* ---------- exercise animations ---------- */
-.ex-anim { margin: 0 0 14px; border-radius: 18px; background: var(--card); overflow: hidden; }
+.ex-anim { --abg: var(--card); --fig: var(--text); --mach: color-mix(in srgb, var(--text) 26%, var(--abg)); --padc: color-mix(in srgb, var(--text) 14%, var(--abg));
+  margin: 0 0 14px; border-radius: 18px; background: var(--abg); overflow: hidden; }
 .ex-anim svg { display: block; width: 100%; height: auto; max-height: 240px; }
-.ex-anim .fg { fill: none; stroke: var(--text); stroke-width: 5.5; stroke-linecap: round; stroke-linejoin: round; }
-.ex-anim .fg.far { opacity: .32; }
-.ex-anim .fg.torso { stroke-width: 5.5; }
-.ex-anim .head { fill: var(--text); }
+/* full body shapes: near limbs get a thin outline in the background colour so they read over the torso */
+.ex-anim .bd { fill: var(--fig); stroke: none; }
+.ex-anim .bd.sep { stroke: var(--abg); stroke-width: 1.3; paint-order: stroke; }
+.ex-anim .bd.far { fill: color-mix(in srgb, var(--fig) 42%, var(--abg)); }
+.ex-anim .bd.torso { stroke: var(--fig); stroke-width: 3; stroke-linejoin: round; }
+.ex-anim .spine { stroke: var(--abg); stroke-width: 1.4; stroke-linecap: round; opacity: .7; }
+/* working muscle in the colour of the group */
+.ex-anim .hl { fill: var(--gc); opacity: .92; }
+.ex-anim .arw { fill: none; stroke: var(--gc); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.ex-anim .arwh { fill: var(--gc); stroke: var(--gc); stroke-width: 1.5; stroke-linejoin: round; }
+.ex-anim .arrow { opacity: .85; }
 .ex-anim .eq { fill: var(--gc); stroke: var(--gc); stroke-width: 3; stroke-linecap: round; }
-.ex-anim .eq.db { stroke-width: 6; }
-.ex-anim .eq.bar { stroke-width: 4; }
-.ex-anim .cable { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 3 3; }
-.ex-anim .pulley { fill: var(--card2); stroke: var(--muted); stroke-width: 1.5; }
-.ex-anim .prop { stroke: var(--line); stroke-width: 3; stroke-linecap: round; }
-.ex-anim .prop.thick { stroke: var(--card2); stroke-width: 9; }
-:root[data-theme="dark"] .ex-anim .prop.thick { stroke: #353a42; }
-.ex-anim .prop-fill { fill: var(--card2); }
-:root[data-theme="dark"] .ex-anim .prop-fill { fill: #353a42; }
+.ex-anim .eq.db { stroke-width: 5; }
+.ex-anim .eq.bar { stroke-width: 3; }
+.ex-anim .plate { fill: none; stroke: var(--gc); stroke-width: 3.2; }
+.ex-anim .cable { stroke: var(--muted); stroke-width: 1.3; stroke-dasharray: 3 3; }
+.ex-anim .lever { stroke: var(--mach); stroke-width: 3.4; stroke-linecap: round; }
+.ex-anim .pulley { fill: var(--abg); stroke: var(--mach); stroke-width: 1.6; }
+.ex-anim .mach { fill: none; stroke: var(--mach); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ex-anim .mach.thin { stroke-width: 1; opacity: .7; }
+.ex-anim .prop { stroke: var(--mach); stroke-width: 2.4; stroke-linecap: round; }
+.ex-anim .prop.thick { stroke: var(--padc); stroke-width: 9; }
+.ex-anim .prop.thick.front { stroke: var(--mach); stroke-width: 5; }
+.ex-anim .prop-fill, .ex-anim .pad { fill: var(--padc); }
 .ex-anim .ground { stroke: var(--line); stroke-width: 2; }
 
 /* ---------- coach ---------- */
@@ -554,7 +565,6 @@ body.has-timer #views { padding-bottom: calc(var(--tabh) + env(safe-area-inset-b
 .block-anims small { position: absolute; top: 6px; left: 8px; font-size: 11px; font-weight: 700; color: var(--gc); }
 .ex-anim.sm { margin: 0; border-radius: 14px; }
 .ex-anim.sm svg { max-height: 120px; }
-.ex-anim.sm .fg { stroke-width: 6.5; }
 .ba-none { display: block; height: 60px; border-radius: 14px; background: var(--card); }
 .ss-info { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
 .ss-col { display: grid; align-content: start; gap: 6px; }
@@ -563,7 +573,7 @@ body.has-timer #views { padding-bottom: calc(var(--tabh) + env(safe-area-inset-b
 .ex-how.sm { font-size: 13.5px; line-height: 1.45; }
 .first-hint { margin-top: 0; }
 .ss-col .ss-n { justify-self: start; }
-.block .ex-anim.sm { background: var(--card2); }
+.block .ex-anim.sm { --abg: var(--card2); }
 
 /* colour meaning: day type */
 .goal-chip[class*="dt-"] { color: var(--dc); background: color-mix(in srgb, var(--dc) 15%, transparent); }
@@ -762,8 +772,8 @@ section.block { scroll-margin-top: 12px; }
 :root[data-theme="dark"] .split-card { background: radial-gradient(90% 60% at 90% 0%, color-mix(in srgb, var(--gc) 16%, transparent), transparent 70%), var(--card); }
 .tpl-block { border-radius: 18px; padding: 10px 12px; }
 .tpl-thumb { width: 64px; }
-.ex-anim.xs { background: var(--card2); }
-.tpl-block .ex-anim.xs { background: var(--card); }
+.ex-anim.xs { --abg: var(--card2); }
+.tpl-block .ex-anim.xs { --abg: var(--card); }
 .week-card { border-radius: var(--radius); }
 
 /* ================= redesign (stage 3): weight, progress, profile ================= */

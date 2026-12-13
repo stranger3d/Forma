@@ -53,6 +53,7 @@ const EXLIB_RAW = [
   ['Leg extension', 'gambe', 'iso', 'Quadricipiti', 'Schiena appoggiata, distendi le gambe e tieni un secondo in alto. Scendi lento.'],
   ['Leg curl', 'gambe', 'iso', 'Femorali', 'Rullo sopra i talloni, piega le ginocchia fino in fondo. Torna lento senza far sbattere i pesi.'],
   ['Hip thrust', 'gambe', 'acc', 'Glutei', 'Schiena alta sulla panca, bilanciere sulle anche. Spingi le anche in alto fino a busto e cosce in linea, mento basso.'],
+  ['Glute kickback alla macchina', 'gambe', 'iso', 'Glutei, femorali', 'Avambracci sugli appoggi e un ginocchio sul cuscino, busto fermo. Spingi la leva indietro e in alto con la pianta del piede fino a gamba quasi tesa, stringi il gluteo un secondo, torna lento. Serie per gamba.'],
   ['Calf raise', 'gambe', 'iso', 'Polpacci', 'Punte sul gradino, talloni giù fino all\'allungamento. Sali in punta e tieni un secondo.'],
   // altro
   ['Plank', 'altro', 'iso', 'Addome, core', 'Avambracci a terra, corpo in linea dalla testa ai talloni. Stringi addome e glutei.'],

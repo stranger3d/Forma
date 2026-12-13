@@ -465,19 +465,21 @@ function animK(t, name) {
   else c = 0;
   return ECC_AB.has(name) ? 1 - c : c;
 }
+// The movement is the content (it shows how to do the exercise), so it always plays,
+// also with "Riduci movimento" on in iOS: there it only goes a bit slower.
 function startAnims(root) {
   const boxes = Array.from(root.querySelectorAll('[data-anim]'));
   if (!boxes.length) return;
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const slow = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1.4 : 1;
   const t0 = performance.now();
   const step = (now) => {
     if (!boxes.some((b) => b.isConnected)) return;
     boxes.forEach((b) => {
       const spec = ANIMS[b.dataset.anim]; if (!spec) return;
       const g = b.querySelector('.fig');
-      g.innerHTML = frameSvg(spec, still ? 1 : animK(now - t0, b.dataset.anim));
+      g.innerHTML = frameSvg(spec, animK((now - t0) / slow, b.dataset.anim));
     });
-    if (!still) requestAnimationFrame(step);
+    requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
 }
